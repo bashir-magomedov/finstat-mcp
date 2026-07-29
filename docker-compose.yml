@@ -1,0 +1,20 @@
+# Local development dependencies only — the MCP server itself runs via `dotnet run`
+# or via the Docker image built from ./Dockerfile (see README).
+services:
+  postgres:
+    image: postgres:17
+    container_name: finstat-postgres
+    environment:
+      POSTGRES_USER: finstat
+      POSTGRES_PASSWORD: finstat
+      POSTGRES_DB: finstat
+    ports:
+      - "5432:5432"
+    volumes:
+      # Machine-wide convention: all repos keep their dev bind mounts under c:\docker-storage.
+      - c:/docker-storage/finstat-mcp-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finstat -d finstat"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
