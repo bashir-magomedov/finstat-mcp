@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FinStat.Mcp/FinStat.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FinStat.Mcp.Tests.Integration/FinStat.Mcp.Tests.Integration.csproj" />
+    <Project Path="tests/FinStat.Mcp.Tests.Unit/FinStat.Mcp.Tests.Unit.csproj" />
+  </Folder>
+</Solution>
