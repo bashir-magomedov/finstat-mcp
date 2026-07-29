@@ -1,0 +1,88 @@
+# CI on every PR and push to main; publish to ACR + deploy to Container Apps on main only.
+# Required pipeline resources (create once in the ADO project):
+#   - service connection 'finstat-acr'   (Docker Registry -> the ACR instance)
+#   - service connection 'finstat-azure' (ARM -> the subscription)
+#   - variables: acrLoginServer (e.g. myregistry.azurecr.io), containerAppName, containerAppResourceGroup
+
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  imageRepository: finstat-mcp
+  imageTag: $(Build.BuildId)
+
+stages:
+  - stage: CI
+    displayName: Build and test
+    jobs:
+      - job: BuildAndTest
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET 10 SDK
+            inputs:
+              packageType: sdk
+              version: 10.0.x
+
+          - script: dotnet build FinStat.Mcp.slnx --configuration Release
+            displayName: Build
+
+          - script: dotnet test tests/FinStat.Mcp.Tests.Unit --configuration Release --no-build --logger trx
+            displayName: Unit tests
+
+          - script: dotnet test tests/FinStat.Mcp.Tests.Integration --configuration Release --no-build --logger trx
+            displayName: Integration tests (Testcontainers)
+
+          - task: PublishTestResults@2
+            displayName: Publish test results
+            condition: always()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '**/*.trx'
+
+          - script: docker build -t $(imageRepository):$(imageTag) .
+            displayName: Docker build (artifact assembles)
+
+  - stage: Publish
+    displayName: Push image to ACR
+    dependsOn: CI
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Push
+        steps:
+          - task: Docker@2
+            displayName: Build and push
+            inputs:
+              command: buildAndPush
+              containerRegistry: finstat-acr
+              repository: $(imageRepository)
+              dockerfile: Dockerfile
+              tags: |
+                $(imageTag)
+                latest
+
+  - stage: Deploy
+    displayName: Deploy to Container Apps
+    dependsOn: Publish
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Deploy
+        steps:
+          - task: AzureCLI@2
+            displayName: Update container app image
+            inputs:
+              azureSubscription: finstat-azure
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az containerapp update \
+                  --name $(containerAppName) \
+                  --resource-group $(containerAppResourceGroup) \
+                  --image $(acrLoginServer)/$(imageRepository):$(imageTag)
